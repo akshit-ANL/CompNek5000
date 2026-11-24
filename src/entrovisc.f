@@ -484,6 +484,7 @@ c---------------------------------------------------------------------
       alpha_i = 0.0          ! 1 or 0
       call full2face(enhef,enhe)
 
+      k = 0
       do e=1,nelt
       do iface=1,2*ldim
       do i=1,lx1*lz1
