@@ -18,6 +18,7 @@ c       lmf(i) = sqrt(uxf(i)*uxf(i)+uyf(i)*uyf(i)+uzf(i)*uzf(i))
 c       lmf(i) = max(lmf(i),asf(i))
 c      enddo
       
+      k = 0
       do e=1,nelt
       do iface=1,2*ldim
       do i =1,lx1*lz1
