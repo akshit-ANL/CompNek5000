@@ -245,7 +245,8 @@ ccc rho
            rho1_avg = 0.
            do b=1,nspec
              qavg(E_EQ+b) = 
-     &                 vlsc2(QQ(1,1,1,e,b),bm1(1,1,1,e),nxyz)/volel(e)
+     &                 vlsc2(QQ(1,1,1,e,E_EQ+b),bm1(1,1,1,e),nxyz)
+     &                 /volel(e)
              rho1_avg = rho1_avg + qavg(E_EQ+b)
            enddo
            thetak = (rho1_avg-eps2)/(rho1_avg-rho1_min)
