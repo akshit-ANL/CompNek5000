@@ -311,7 +311,8 @@ ccc rho*u_shift
              qavg(b) = vlsc2(QQ(1,1,1,e,b),bm1(1,1,1,e),nxyz)/volel(e) ! average of conserved variables in the element
            enddo
            call eval_rU_shift(qavg,rU_shift) ! rU_shift based on avg conserved variables
-           thetak = (rU_shift-eps2)/(rU_shift-rU_min)          
+           thetak = (rU_shift-eps2)/(rU_shift-rU_min)
+           thetak = min(max(thetak,0.),1.)
            do b=1,N_EQ
              do i=1,nxyz
                QQ(i,1,1,e,b) = qavg(b)+thetak*(QQ(i,1,1,e,b)-qavg(b)) ! rescale solution
@@ -368,7 +369,8 @@ c---------------------------------------------------------------------
       real q(N_EQ)
       real yy(nspec),rU_shift,ushift1
       real spd1,kinE,totE,intE,rho1
-      integer b,j
+      real tfl,ufl
+      integer b,j,c
 
 ccc density
       rho1 = 0.
@@ -399,7 +401,21 @@ ccc u shift
         j = (b-1)*(npa+1)
         ushift1 = ushift1 - yy(b)*bi(j+1)
       enddo
-      
+
+ccc optional temperature floor: measure u above u(T_floor) so that the
+ccc limiter keeps T >= T_floor (set with pp_tfloor_io(1,T); 0 = off)
+      call pp_tfloor_io(0,tfl)
+      if(tfl.gt.0.) then
+        do b=1,nspec
+          j = (b-1)*(npa+1)
+          ufl = 0.
+          do c=2,npa+1
+            ufl = ufl + bi(j+c)*tfl**(c-1)
+          enddo
+          ushift1 = ushift1 - yy(b)*ufl
+        enddo
+      endif
+
 ccc rho*ushift
       rU_shift = ushift1*rho1
 
@@ -488,3 +504,24 @@ ccc rS_shift - same as compvar and then subtracting rho*s_0
       end   
 c---------------------------------------------------------------------
 
+c---------------------------------------------------------------------
+      subroutine pp_tfloor_io(mode,tval)
+c
+c     temperature floor used by the positivity-preserving limiter
+c     (eval_rU_shift). mode=1: set floor to tval [K] (<=0 disables);
+c     mode=0: return the current value. Default 0 (off).
+c
+      implicit none
+      integer mode
+      real tval,tfl
+      save tfl
+      data tfl /0./
+
+      if(mode.eq.1) then
+        tfl = tval
+      else
+        tval = tfl
+      endif
+
+      return
+      end
