@@ -163,7 +163,11 @@ c---------------------------------------------------------------------
       real wdot2(nspec)
       real wdot_sum
 
-      integer i,n,b
+      integer i,n,b,j,c
+      integer nwarn
+      save nwarn
+      data nwarn /0/
+      real tchk,uchk
 
       n = nx1*ny1*nz1*nelt
 
@@ -175,6 +179,33 @@ c---------------------------------------------------------------------
         kinE = 0.5*spd(i,1,1,1)**2                  ! [J/kg]
         totE = t(i,1,1,1,E_EQ)/vtrans(i,1,1,1,1)    ! [J/kg]
         intE = totE-kinE                            ! [J/kg]
+
+ccc diagnostic/safeguard: internal energy of a gas colder than ~100 K
+ccc (or NaN) makes Cantera's setState_UV fail. Report the node and
+ccc evaluate the chemistry at u(100 K) instead (rates are ~0 there).
+        tchk = 100.
+        uchk = 0.
+        do b=1,nspec
+          j = (b-1)*(npa+1)
+          do c=1,npa+1
+            uchk = uchk + yy(b)*bi(j+c)*tchk**(c-1)
+          enddo
+        enddo
+        if(.not.(intE.gt.uchk)) then
+          nwarn = nwarn + 1
+          if(nwarn.le.50) then
+            write(*,'(A,I8,A,I5,A,I8)') 'COLD NODE: istep=',istep,
+     &        ' nid=',nid,' local node=',i
+            write(*,'(A,3ES13.5)') '   x,y,z      =',
+     &        xm1(i,1,1,1),ym1(i,1,1,1),zm1(i,1,1,1)
+            write(*,'(A,5ES13.5)') '   rho,u,v,T,p=',vtrans(i,1,1,1,1),
+     &        vx(i,1,1,1),vy(i,1,1,1),temp1(i,1,1,1),pr(i,1,1,1)
+            write(*,'(A,3ES13.5)') '   intE,u(100K),KE=',
+     &        intE,uchk,kinE
+          endif
+          intE = uchk
+        endif
+
         call setstate_uv(intE, 1./vtrans(i,1,1,1,1))
         call getnetproductionrates(wdot1)
         wdot_sum = 0.
@@ -203,15 +234,17 @@ c---------------------------------------------------------------------
       real q(N_EQ),qavg(N_EQ)
       real rU_min,rU_shift
       real rS_min,rS_shift
-      real eps2,thetak
+      real eps2,thetak,tfl
       real vlsc2
-      integer n,nxyz
+      integer n,nxyz,ncut
       integer i,e,b
 
       nxyz = lx1*ly1*lz1
-      n = nx1*ny1*nz1*nelt 
+      n = nx1*ny1*nz1*nelt
 
       eps2 = 1.e-10
+      ncut = 0
+      call pp_tfloor_io(0,tfl)
 
 
 ccc clip values below machine precision
@@ -307,6 +340,7 @@ ccc rho*u_shift
 
         ! modify conservative variables
         if(rU_min.lt.eps2) then
+           ncut = ncut + 1
            do b=1,N_EQ
              qavg(b) = vlsc2(QQ(1,1,1,e,b),bm1(1,1,1,e),nxyz)/volel(e) ! average of conserved variables in the element
            enddo
@@ -354,6 +388,10 @@ ccc rho*s_shift
 
       enddo
 
+      if(tfl.gt.0..and.mod(istep,100).eq.0.and.nid.eq.0) then
+        write(*,*) 'pp_limiter T-floor [K], rank-0 elements cut:',
+     &             tfl,ncut
+      endif
 
       return
       end
@@ -512,6 +550,8 @@ c     (eval_rU_shift). mode=1: set floor to tval [K] (<=0 disables);
 c     mode=0: return the current value. Default 0 (off).
 c
       implicit none
+      include 'SIZE'
+      include 'TOTAL'
       integer mode
       real tval,tfl
       save tfl
@@ -519,6 +559,7 @@ c
 
       if(mode.eq.1) then
         tfl = tval
+        if(nid.eq.0) write(*,*) 'pp_limiter T floor [K] set to',tval
       else
         tval = tfl
       endif
